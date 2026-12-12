@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest';
+import { CONSTANTS, createPlayerState } from '../src/game/physics';
+import { CableCar } from '../src/game/entities/cableCar';
+import { Drone, droneChain, resetDroneChain } from '../src/game/entities/drone';
+import { GearPlatform } from '../src/game/entities/gearPlatform';
+import { Lantern } from '../src/game/entities/lantern';
+import type { EntityHost } from '../src/game/entities/base';
+
+/** A host with no world and no side effects, enough to drive one entity. */
+function makeHost(player: ReturnType<typeof createPlayerState>): EntityHost {
+  return {
+    player,
+    camera: {} as EntityHost['camera'],
+    time: 0,
+    isSolidAt: () => false,
+    spawnParticles: () => {},
+    playSfx: () => {},
+    shake: () => {},
+    hitStop: () => {},
+    refreshDash: () => {},
+    hurtPlayer: () => {},
+    collectStamp: () => {},
+    collectLetter: () => {},
+    revealHiddenAt: () => {},
+    reachGoal: () => {},
+  };
+}
+
+describe('mail-drone chain bounce', () => {
+  it('refreshes the dash and bounces higher on each stomp in one streak', () => {
+    const p = createPlayerState(100, 100);
+    resetDroneChain(p);
+    p.dashCharges = 0;
+    p.vy = 100;
+    const host = makeHost(p);
+
+    const first = new Drone(100, 106);
+    first.update(1 / 120, host);
+    expect(p.dashCharges).toBe(1);
+    expect(p.vy).toBeLessThan(CONSTANTS.droneBounce);
+    expect(droneChain(p)).toBe(1);
+    const firstBounce = p.vy;
+
+    // The next drone is met before the player lands, so the chain grows.
+    p.dashCharges = 0;
+    p.vy = 100;
+    const second = new Drone(100, 106);
+    second.update(1 / 120, host);
+    expect(p.dashCharges).toBe(1);
+    expect(p.vy).toBeLessThan(firstBounce);
+    expect(droneChain(p)).toBe(2);
+  });
+
+  it('starts the chain over once the player is back on the ground', () => {
+    const p = createPlayerState(100, 100);
+    p.onGround = false;
+    p.vy = 100;
+    const host = makeHost(p);
+    new Drone(100, 106).update(1 / 120, host);
+    expect(droneChain(p)).toBe(1);
+
+    p.onGround = true;
+    new Drone(400, 400).update(1 / 120, host);
+    expect(droneChain(p)).toBe(0);
+  });
+});
+
+describe('cable car carry', () => {
+  it('carries a player standing on its deck by the car motion', () => {
+    const car = new CableCar(100, 200, 128);
+    const p = createPlayerState(110, 200 - CONSTANTS.playerHeight);
+    p.vy = 10;
+    const host = makeHost(p);
+    const startX = p.x;
+
+    car.update(1 / 60, host);
+
+    expect(car.x).not.toBe(100);
+    expect(p.x - startX).toBeCloseTo(car.x - 100, 5);
+    expect(p.y).toBe(200 - CONSTANTS.playerHeight);
+  });
+
+  it('leaves a player who is not standing on it alone', () => {
+    const car = new CableCar(100, 200, 128);
+    const p = createPlayerState(400, 100);
+    p.vy = 10;
+    const host = makeHost(p);
+
+    car.update(1 / 60, host);
+
+    expect(p.x).toBe(400);
+    expect(p.y).toBe(100);
+  });
+});
+
+describe('gear platform crank', () => {
+  it('carries the rider up and along as it rotates', () => {
+    const gear = new GearPlatform(100, 200, { orbit: 32, speed: 1 });
+    const p = createPlayerState(110, 200 - CONSTANTS.playerHeight);
+    p.vy = 10;
+    const host = makeHost(p);
+    const startY = p.y;
+
+    gear.update(0.2, host);
+
+    expect(p.y).toBeLessThan(startY);
+    expect(p.x).toBeGreaterThan(110);
+  });
+
+  it('does not carry a player standing beside it', () => {
+    const gear = new GearPlatform(100, 200, { orbit: 32, speed: 1 });
+    const p = createPlayerState(300, 100);
+    p.vy = 10;
+    const host = makeHost(p);
+
+    gear.update(0.2, host);
+
+    expect(p.x).toBe(300);
+    expect(p.y).toBe(100);
+  });
+});
+
+describe('timed lantern chain', () => {
+  it('bounces only while the lantern is lit', () => {
+    const litPlayer = createPlayerState(100, 100);
+    const lit = new Lantern(100, 100, { cycle: 2, phase: 0 });
+    lit.update(0.1, makeHost(litPlayer));
+    expect(litPlayer.vy).toBe(CONSTANTS.lanternBounce);
+
+    const darkPlayer = createPlayerState(100, 100);
+    const dark = new Lantern(100, 100, { cycle: 2, phase: 1.5 });
+    dark.update(0.1, makeHost(darkPlayer));
+    expect(dark.lit()).toBe(0);
+    expect(darkPlayer.vy).toBe(0);
+  });
+
+  it('lights and darkens on its cycle', () => {
+    const lantern = new Lantern(0, 0, { cycle: 2, phase: 0 });
+    const player = createPlayerState(400, 400);
+    const host = makeHost(player);
+    expect(lantern.lit()).toBe(1);
+    lantern.update(1.2, host);
+    expect(lantern.lit()).toBe(0);
+    lantern.update(1.0, host);
+    expect(lantern.lit()).toBe(1);
+  });
+});

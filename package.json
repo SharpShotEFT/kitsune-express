@@ -1,0 +1,20 @@
+{
+  "name": "kitsune-express",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Kitsune Express - a 2D side-scrolling platformer set in a clockwork sky-town.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10",
+    "vitest": "^2.1.4"
+  }
+}
