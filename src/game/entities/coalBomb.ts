@@ -54,7 +54,10 @@ export class CoalBomb extends Entity {
       this.vx = -Math.abs(this.vx);
     }
 
-    if (rectsOverlap(host.player, this.rect)) {
+    // Once knocked toward the furnace the coal is harmless: gating here stops
+    // a rising bomb from burning the player and stops a dash overlap on later
+    // ticks from knocking, freezing and sounding again.
+    if (!this.launched && rectsOverlap(host.player, this.rect)) {
       const player = host.player;
       const fallingOnTop = player.vy > 0 && player.y + player.h - this.y <= 11;
       if (player.dashing) {

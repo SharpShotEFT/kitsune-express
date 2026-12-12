@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CONSTANTS, createPlayerState, dashActive, stepPlayer } from '../src/game/physics';
 import { Beetle } from '../src/game/entities/beetle';
 import { CableCar } from '../src/game/entities/cableCar';
+import { CoalBomb } from '../src/game/entities/coalBomb';
 import { CrackedWall } from '../src/game/entities/crackedWall';
 import { Updraft } from '../src/game/entities/updraft';
 import { Drone, droneChain, resetDroneChain } from '../src/game/entities/drone';
@@ -67,6 +68,61 @@ describe('mail-drone chain bounce', () => {
     p.onGround = true;
     new Drone(400, 400).update(1 / 120, host);
     expect(droneChain(p)).toBe(0);
+  });
+});
+
+describe('coal bomb contact', () => {
+  function drive(bomb: CoalBomb, host: EntityHost, ticks = 24): void {
+    for (let i = 0; i < ticks; i++) bomb.update(DT, host);
+  }
+
+  it('stomps once and stays harmless while the launched bomb rises through the player', () => {
+    const p = createPlayerState(100, 92);
+    p.vy = 120;
+    const bomb = new CoalBomb(100, 100);
+    const host = makeHost(p);
+    const sfx: string[] = [];
+    let hurts = 0;
+    let stops = 0;
+    host.playSfx = (name) => sfx.push(name);
+    host.hurtPlayer = () => {
+      hurts++;
+    };
+    host.hitStop = () => {
+      stops++;
+    };
+
+    drive(bomb, host);
+
+    expect(bomb.launched).toBe(true);
+    expect(p.vy).toBe(CONSTANTS.stompBounce);
+    expect(sfx).toEqual(['stomp']);
+    expect(stops).toBe(1);
+    expect(hurts).toBe(0);
+  });
+
+  it('knocks a dashed coal once and never hurts the dashing player on later ticks', () => {
+    const p = createPlayerState(100, 100);
+    p.dashing = true;
+    const bomb = new CoalBomb(100, 100);
+    const host = makeHost(p);
+    const sfx: string[] = [];
+    let hurts = 0;
+    let stops = 0;
+    host.playSfx = (name) => sfx.push(name);
+    host.hurtPlayer = () => {
+      hurts++;
+    };
+    host.hitStop = () => {
+      stops++;
+    };
+
+    drive(bomb, host);
+
+    expect(bomb.launched).toBe(true);
+    expect(sfx).toEqual(['dash']);
+    expect(stops).toBe(1);
+    expect(hurts).toBe(0);
   });
 });
 
