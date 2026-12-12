@@ -302,6 +302,8 @@ export class PlayScene implements Scene, EntityHost {
     this.solids = playerSolids(this.entities, dashActive(this.p, input));
     const wasGround = this.p.onGround;
     const wasDashing = this.p.dashing;
+    const wasJumping = this.p.jumping;
+    const wasControlLock = this.p.controlLock;
     stepPlayer(this.p, input, { map: this.map, solids: this.solids }, dt);
 
     if (!wasGround && this.p.onGround) {
@@ -311,6 +313,11 @@ export class PlayScene implements Scene, EntityHost {
     if (!wasDashing && this.p.dashing) {
       this.particles.spawn('spark', this.p.x + this.p.w / 2, this.p.y + this.p.h / 2, 8);
       this.playSfx('dash');
+    }
+    // A wall jump made while still rising from an earlier jump leaves jumping
+    // true, so its fresh control lock is the tell that a new jump started.
+    if ((!wasJumping && this.p.jumping) || this.p.controlLock > wasControlLock) {
+      this.playSfx('jump');
     }
 
     for (const entity of this.entities) {
