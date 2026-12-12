@@ -1,7 +1,8 @@
 /**
  * In-game HUD: fox medallion, hearts, Golden Stamps, letters, dash pip,
  * the speedrun timer and the sound/pause icons. Drawn at UI resolution so
- * text stays crisp.
+ * text stays crisp, at the same scale as the world layer so it reads at the
+ * sizes the design system specifies in logical pixels.
  */
 
 import { COLORS, uiFont } from './theme';
@@ -25,6 +26,8 @@ export interface HudViewport {
   y: number;
   w: number;
   h: number;
+  /** UI pixels per logical game pixel: the world layer's integer-ish scale. */
+  scale: number;
 }
 
 export interface HudIconRects {
@@ -33,10 +36,11 @@ export interface HudIconRects {
 }
 
 export function hudIconRects(view: HudViewport): HudIconRects {
-  const right = view.x + view.w - 8;
+  const s = view.scale;
+  const right = view.x + view.w - 8 * s;
   return {
-    sound: { x: right - 38, y: view.y + 7, w: 18, h: 18 },
-    pause: { x: right - 18, y: view.y + 7, w: 18, h: 18 },
+    sound: { x: right - 38 * s, y: view.y + 7 * s, w: 18 * s, h: 18 * s },
+    pause: { x: right - 18 * s, y: view.y + 7 * s, w: 18 * s, h: 18 * s },
   };
 }
 
@@ -46,9 +50,10 @@ function outlined(
   text: string,
   x: number,
   y: number,
+  s: number,
   fill: string = COLORS.parchment,
 ): void {
-  g.lineWidth = 2.5;
+  g.lineWidth = 2.5 * s;
   g.strokeStyle = COLORS.ink;
   g.strokeText(text, x, y);
   g.fillStyle = fill;
@@ -61,94 +66,96 @@ function hudPanel(
   y: number,
   w: number,
   h: number,
+  s: number,
 ): void {
-  roundRect(g, x, y, w, h, 5);
+  roundRect(g, x, y, w, h, 5 * s);
   g.fillStyle = 'rgba(26,17,32,0.45)';
   g.fill();
-  g.lineWidth = 1;
+  g.lineWidth = Math.max(1, s);
   g.strokeStyle = 'rgba(246,234,210,0.28)';
   g.stroke();
 }
 
 export function drawHud(g: CanvasRenderingContext2D, state: HudState, view: HudViewport): void {
-  const x = view.x + 4;
-  const y = view.y + 4;
-  const leftW = 108;
-  hudPanel(g, x, y, leftW, 30);
-  hudPanel(g, view.x + view.w - 100, y, 95, 24);
+  const s = view.scale;
+  const x = view.x + 4 * s;
+  const y = view.y + 4 * s;
+  const leftW = 108 * s;
+  hudPanel(g, x, y, leftW, 30 * s, s);
+  hudPanel(g, view.x + view.w - 100 * s, y, 95 * s, 24 * s, s);
 
-  medallion(g, state.portrait, x + 12, y + 12, 9);
+  medallion(g, state.portrait, x + 12 * s, y + 12 * s, 9 * s, s);
 
   // Hearts: lost ones keep a light outline so they read on the dark panel.
   for (let i = 0; i < state.maxHp; i++) {
-    drawHeart(g, x + 26 + i * 9, y + 4, 8, i < state.hp);
+    drawHeart(g, x + 26 * s + i * 9 * s, y + 4 * s, 8 * s, i < state.hp);
   }
 
   // Stamps with their "found/3" label.
-  const stampY = y + 16;
+  const stampY = y + 16 * s;
   const found = state.stamps.filter(Boolean).length;
   for (let i = 0; i < 3; i++) {
     const filled = state.stamps[i] === true;
-    roundRect(g, x + 26 + i * 9, stampY, 8, 8, 1.5);
+    roundRect(g, x + 26 * s + i * 9 * s, stampY, 8 * s, 8 * s, 1.5 * s);
     g.fillStyle = filled ? COLORS.gold : 'rgba(246,234,210,0.16)';
     g.fill();
-    g.lineWidth = 1;
+    g.lineWidth = Math.max(1, s);
     g.strokeStyle = filled ? COLORS.ink : 'rgba(246,234,210,0.85)';
     g.stroke();
     if (filled) {
       g.fillStyle = COLORS.crimson;
-      g.fillRect(x + 28 + i * 9, stampY + 2, 3, 4);
+      g.fillRect(x + 28 * s + i * 9 * s, stampY + 2 * s, 3 * s, 4 * s);
     }
   }
-  g.font = uiFont(8, 'bold');
+  g.font = uiFont(9 * s, 'bold');
   g.textBaseline = 'alphabetic';
   g.textAlign = 'left';
-  outlined(g, `${found}/3`, x + 55, stampY + 8);
+  outlined(g, `${found}/3`, x + 55 * s, stampY + 8 * s, s);
 
   // Letters
-  const lx = x + 74;
+  const lx = x + 74 * s;
   g.fillStyle = COLORS.parchment;
   g.strokeStyle = COLORS.ink;
-  g.lineWidth = 1;
-  g.fillRect(lx, stampY + 1, 9, 6);
-  g.strokeRect(lx, stampY + 1, 9, 6);
+  g.lineWidth = Math.max(1, s);
+  g.fillRect(lx, stampY + s, 9 * s, 6 * s);
+  g.strokeRect(lx, stampY + s, 9 * s, 6 * s);
   g.beginPath();
-  g.moveTo(lx, stampY + 1);
-  g.lineTo(lx + 4.5, stampY + 4.5);
-  g.lineTo(lx + 9, stampY + 1);
+  g.moveTo(lx, stampY + s);
+  g.lineTo(lx + 4.5 * s, stampY + 4.5 * s);
+  g.lineTo(lx + 9 * s, stampY + s);
   g.stroke();
-  outlined(g, String(state.letters), lx + 12, stampY + 8);
+  outlined(g, String(state.letters), lx + 12 * s, stampY + 8 * s, s);
 
   // Dash pip
-  const dashX = x + 98;
-  const dashY = stampY + 4;
+  const dashX = x + 98 * s;
+  const dashY = stampY + 4 * s;
   if (state.dashReady) {
     g.globalAlpha = 0.35;
     g.fillStyle = COLORS.crimson;
     g.beginPath();
-    g.arc(dashX, dashY, 8, 0, Math.PI * 2);
+    g.arc(dashX, dashY, 8 * s, 0, Math.PI * 2);
     g.fill();
     g.globalAlpha = 1;
   }
   g.beginPath();
-  g.arc(dashX, dashY, 4, 0, Math.PI * 2);
+  g.arc(dashX, dashY, 4 * s, 0, Math.PI * 2);
   g.fillStyle = state.dashReady ? COLORS.crimson : COLORS.stone;
   g.fill();
-  g.lineWidth = 1;
+  g.lineWidth = Math.max(1, s);
   g.strokeStyle = COLORS.ink;
   g.stroke();
 
   const icons = hudIconRects(view);
 
   // Timer
-  g.font = uiFont(9, 'bold');
+  g.font = uiFont(11 * s, 'bold');
   g.textAlign = 'right';
-  outlined(g, formatTime(state.timeMs), icons.sound.x - 5, view.y + 18);
+  outlined(g, formatTime(state.timeMs), icons.sound.x - 5 * s, view.y + 18 * s, s);
   g.textAlign = 'left';
 
   // Icons
-  drawSoundIcon(g, icons.sound.x + 9, icons.sound.y + 9, !state.muted);
-  drawPauseIcon(g, icons.pause.x + 9, icons.pause.y + 9);
+  drawSoundIcon(g, icons.sound.x + 9 * s, icons.sound.y + 9 * s, !state.muted, s);
+  drawPauseIcon(g, icons.pause.x + 9 * s, icons.pause.y + 9 * s, s);
 
   g.textBaseline = 'alphabetic';
 }
@@ -159,6 +166,7 @@ function medallion(
   cx: number,
   cy: number,
   r: number,
+  s: number,
 ): void {
   g.save();
   g.beginPath();
@@ -181,13 +189,13 @@ function medallion(
   g.restore();
   g.beginPath();
   g.arc(cx, cy, r, 0, Math.PI * 2);
-  g.lineWidth = 2;
+  g.lineWidth = 2 * s;
   g.strokeStyle = COLORS.gold;
   g.stroke();
-  g.lineWidth = 1;
+  g.lineWidth = Math.max(1, s);
   g.strokeStyle = COLORS.ink;
   g.beginPath();
-  g.arc(cx, cy, r + 1.5, 0, Math.PI * 2);
+  g.arc(cx, cy, r + 1.5 * s, 0, Math.PI * 2);
   g.stroke();
 }
 
@@ -207,13 +215,13 @@ function drawHeart(
   g.closePath();
   g.fillStyle = filled ? COLORS.crimson : 'rgba(43,29,46,0.4)';
   g.fill();
-  g.lineWidth = 1;
+  g.lineWidth = Math.max(1, size / 8);
   g.strokeStyle = filled ? COLORS.ink : 'rgba(246,234,210,0.8)';
   g.stroke();
   if (filled) {
     g.fillStyle = 'rgba(255,255,255,0.5)';
     g.beginPath();
-    g.arc(size * 0.35, size * 0.32, 1, 0, Math.PI * 2);
+    g.arc(size * 0.35, size * 0.32, size / 8, 0, Math.PI * 2);
     g.fill();
   }
   g.restore();
@@ -224,9 +232,11 @@ function drawSoundIcon(
   cx: number,
   cy: number,
   on: boolean,
+  s: number,
 ): void {
   g.save();
   g.translate(cx, cy);
+  g.scale(s, s);
   g.fillStyle = COLORS.parchment;
   g.strokeStyle = COLORS.ink;
   g.lineWidth = 1;
@@ -257,12 +267,21 @@ function drawSoundIcon(
   g.restore();
 }
 
-function drawPauseIcon(g: CanvasRenderingContext2D, cx: number, cy: number): void {
+function drawPauseIcon(
+  g: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  s: number,
+): void {
+  g.save();
+  g.translate(cx, cy);
+  g.scale(s, s);
   g.fillStyle = COLORS.parchment;
   g.strokeStyle = COLORS.ink;
   g.lineWidth = 1;
-  g.fillRect(cx - 4, cy - 5, 3, 10);
-  g.strokeRect(cx - 4, cy - 5, 3, 10);
-  g.fillRect(cx + 1, cy - 5, 3, 10);
-  g.strokeRect(cx + 1, cy - 5, 3, 10);
+  g.fillRect(-4, -5, 3, 10);
+  g.strokeRect(-4, -5, 3, 10);
+  g.fillRect(1, -5, 3, 10);
+  g.strokeRect(1, -5, 3, 10);
+  g.restore();
 }

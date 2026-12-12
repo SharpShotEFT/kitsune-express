@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONSTANTS, createPlayerState } from '../src/game/physics';
+import { CONSTANTS, createPlayerState, dashActive, stepPlayer } from '../src/game/physics';
 import { Beetle } from '../src/game/entities/beetle';
 import { CableCar } from '../src/game/entities/cableCar';
 import { CrackedWall } from '../src/game/entities/crackedWall';
@@ -9,6 +9,7 @@ import { GearPlatform } from '../src/game/entities/gearPlatform';
 import { Lantern } from '../src/game/entities/lantern';
 import type { EntityHost } from '../src/game/entities/base';
 import { createEntity, playerSolids } from '../src/scenes/play';
+import { DT, input as makeInput, makeMap } from './helpers';
 
 /** A host with no world and no side effects, enough to drive one entity. */
 function makeHost(player: ReturnType<typeof createPlayerState>): EntityHost {
@@ -100,6 +101,46 @@ describe('cracked wall', () => {
 
     expect(playerSolids([wall, beetle], false)).toHaveLength(1);
     expect(playerSolids([wall, beetle], true)).toHaveLength(0);
+  });
+
+  it('shatters when the dash starts while the player stands next to it', () => {
+    const map = makeMap();
+    const p = createPlayerState(100, 100);
+    const wall = new CrackedWall(110, 100, 16, 32);
+    const host = makeHost(p);
+    let revealed = 0;
+    host.revealHiddenAt = () => {
+      revealed++;
+    };
+
+    let dashPressed = true;
+    for (let i = 0; i < 6 && !wall.dead; i++) {
+      const press = makeInput({ right: true, dash: true, dashPressed });
+      dashPressed = false;
+      const solids = playerSolids([wall], dashActive(p, press));
+      stepPlayer(p, press, { map, solids }, DT);
+      wall.update(DT, host);
+    }
+
+    expect(wall.dead).toBe(true);
+    expect(revealed).toBe(1);
+  });
+
+  it('stays whole when the player walks into it without dashing', () => {
+    const map = makeMap();
+    const p = createPlayerState(100, 100);
+    const wall = new CrackedWall(110, 100, 16, 32);
+    const host = makeHost(p);
+
+    for (let i = 0; i < 30; i++) {
+      const press = makeInput({ right: true });
+      const solids = playerSolids([wall], dashActive(p, press));
+      stepPlayer(p, press, { map, solids }, DT);
+      wall.update(DT, host);
+    }
+
+    expect(wall.dead).toBe(false);
+    expect(p.x + p.w).toBeLessThanOrEqual(110);
   });
 });
 

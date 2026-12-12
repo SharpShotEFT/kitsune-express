@@ -51,8 +51,5 @@
 
 - `?seed=1` is plumbed through `Game` but no stage uses randomness yet, so it
   does not change what you see.
-- The profile's `letters` field keeps the best single-stage letter count
-  (`Math.max` on clear) rather than a running total across stages; the HUD
-  counts the current run.
 - "Unlock All Stages" is a persisted testing toggle, not a per-run one.
 - Stage 4 is a single arena screen; the fight is the whole stage.

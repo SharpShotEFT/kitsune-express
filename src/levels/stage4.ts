@@ -35,6 +35,11 @@ export const STAGE_4: LevelDef = {
   entities: [
     { type: 'conductor', tx: 15, ty: 8 },
     ...[6, 10, 14, 19, 23].map((tx) => ({ type: 'steamVent' as const, tx, ty: 12 })),
+    // Three Golden Stamps, one per ledge and one on the deck, so a full clear
+    // can reach the 12/12 the Victory screen shows.
+    { type: 'stamp', tx: 4, ty: 10, props: { id: 'stamp-1' } },
+    { type: 'stamp', tx: 25, ty: 10, props: { id: 'stamp-2' } },
+    { type: 'stamp', tx: 2, ty: 12, props: { id: 'stamp-3' } },
   ],
   intro: [
     {

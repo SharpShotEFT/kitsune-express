@@ -46,6 +46,13 @@ export class Input {
   readonly touchMode: boolean;
   /** One state per active pointer: touch players hold several at once. */
   private pointerMap = new Map<number, PointerState>();
+  /**
+   * Mouse and pen pointers stay in the map after release: a hovering mouse has
+   * down === false almost all the time, and endFrame() would otherwise drop it
+   * every frame, leaving input.pointer at the idle origin. Touch pointers are
+   * removed once lifted.
+   */
+  private persistentPointers = new Set<number>();
   private readonly idlePointer: PointerState = {
     x: 0,
     y: 0,
@@ -115,12 +122,23 @@ export class Input {
       state.down = true;
       state.pressed = true;
       this.pointerMap.set(e.pointerId, state);
+      if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+        this.persistentPointers.add(e.pointerId);
+      }
       this.target.setPointerCapture?.(e.pointerId);
     });
     add('pointermove', (e) => {
-      const state = this.pointerMap.get(e.pointerId);
-      if (!state) return;
       const pos = toLocal(e);
+      let state = this.pointerMap.get(e.pointerId);
+      if (!state) {
+        // A mouse moves before it is ever pressed; create its hover state so
+        // menu buttons can light up without a click. Touch moves only come
+        // from a pointer that went down first, so anything else is ignored.
+        if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+        state = { x: pos.x, y: pos.y, down: false, pressed: false, released: false };
+        this.pointerMap.set(e.pointerId, state);
+        this.persistentPointers.add(e.pointerId);
+      }
       state.x = pos.x;
       state.y = pos.y;
     });
@@ -186,7 +204,7 @@ export class Input {
     for (const [id, state] of this.pointerMap) {
       state.pressed = false;
       state.released = false;
-      if (!state.down) this.pointerMap.delete(id);
+      if (!state.down && !this.persistentPointers.has(id)) this.pointerMap.delete(id);
     }
   }
 

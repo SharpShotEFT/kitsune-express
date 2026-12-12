@@ -16,6 +16,8 @@ export interface SaveData {
   bestTimes: Record<string, number>;
   /** Total mail letters collected across all stages. */
   letters: number;
+  /** Per stage id, the best letter haul; `letters` totals these. */
+  lettersByStage: Record<string, number>;
   muted: boolean;
   unlockAll: boolean;
 }
@@ -35,6 +37,7 @@ export function defaultSave(): SaveData {
     stamps: {},
     bestTimes: {},
     letters: 0,
+    lettersByStage: {},
     muted: true,
     unlockAll: false,
   };
@@ -75,15 +78,21 @@ export function validateSave(raw: unknown): SaveData {
     : base.unlocked;
   unlocked[0] = true;
 
+  const lettersByStage = numberRecord(raw.lettersByStage);
+  const stageLetters = Object.values(lettersByStage).reduce((sum, n) => sum + n, 0);
+  const rawLetters =
+    typeof raw.letters === 'number' && Number.isFinite(raw.letters) && raw.letters >= 0
+      ? Math.floor(raw.letters)
+      : 0;
+
   return {
     version: 1,
     unlocked,
     stamps: stampsRecord(raw.stamps),
     bestTimes: numberRecord(raw.bestTimes),
-    letters:
-      typeof raw.letters === 'number' && Number.isFinite(raw.letters) && raw.letters >= 0
-        ? Math.floor(raw.letters)
-        : 0,
+    // A profile written before lettersByStage existed keeps its stored total.
+    letters: Math.max(stageLetters, rawLetters),
+    lettersByStage,
     muted: typeof raw.muted === 'boolean' ? raw.muted : true,
     unlockAll: raw.unlockAll === true,
   };
@@ -149,13 +158,18 @@ export function recordStageClear(
     unlocked: [...save.unlocked],
     stamps: { ...save.stamps },
     bestTimes: { ...save.bestTimes },
+    lettersByStage: { ...save.lettersByStage },
   };
   const key = String(stageId);
   const previous = next.stamps[key] ?? [false, false, false];
   next.stamps[key] = previous.map((found, i) => found || stamps[i] === true);
   const best = next.bestTimes[key];
   if (best === undefined || timeMs < best) next.bestTimes[key] = Math.round(timeMs);
-  next.letters = Math.max(next.letters, letters);
+  // Each stage keeps its best haul and the profile totals them, so clearing
+  // several stages adds up and replaying one never counts its letters twice.
+  next.lettersByStage[key] = Math.max(next.lettersByStage[key] ?? 0, letters);
+  const stageLetters = Object.values(next.lettersByStage).reduce((sum, n) => sum + n, 0);
+  next.letters = Math.max(next.letters, stageLetters);
   if (stageId < STAGE_COUNT) next.unlocked[stageId] = true;
   return next;
 }

@@ -134,6 +134,20 @@ export function playerRect(p: PlayerState): Rect {
   return { x: p.x, y: p.y, w: p.w, h: p.h };
 }
 
+/** True when the dash key would start a dash on this step. */
+export function canStartDash(p: PlayerState, input: InputState): boolean {
+  return input.dashPressed && p.dashCharges > 0 && !p.dashing && p.dashCooldown <= 0;
+}
+
+/**
+ * True when the player is dashing now or starts one this step. Callers that
+ * decide what the dash passes through (cracked walls) must ask before the step
+ * runs, not read p.dashing after it.
+ */
+export function dashActive(p: PlayerState, input: InputState): boolean {
+  return p.dashing || canStartDash(p, input);
+}
+
 /**
  * Advance the player one fixed step. `dt` is expected to be the game's fixed
  * timestep; results stay stable for dt <= 1/60.
@@ -166,7 +180,7 @@ export function stepPlayer(
   const wallRight = wallAt(p, 1, world.map, solids);
   p.wallDir = wallLeft ? -1 : wallRight ? 1 : 0;
 
-  if (input.dashPressed && p.dashCharges > 0 && !p.dashing && p.dashCooldown <= 0) {
+  if (canStartDash(p, input)) {
     let dx = moveX;
     let dy = moveY;
     if (dx === 0 && dy === 0) dx = p.facing;

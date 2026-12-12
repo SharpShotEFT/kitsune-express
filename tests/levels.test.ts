@@ -3,6 +3,7 @@ import { LEVELS, STAGE_COUNT, getLevel } from '../src/levels';
 import { STAGE_1 } from '../src/levels/stage1';
 import { STAGE_2 } from '../src/levels/stage2';
 import { STAGE_3 } from '../src/levels/stage3';
+import { STAGE_4 } from '../src/levels/stage4';
 
 describe('stage registry', () => {
   it('registers four stages in order', () => {
@@ -122,5 +123,16 @@ describe('stage 3 - Storm Belltower', () => {
   it('starts the player on solid ground', () => {
     const { tx, ty } = STAGE_3.playerStart;
     expect('S#=T'.includes(STAGE_3.rows[ty + 1][tx])).toBe(true);
+  });
+});
+
+describe('stage 4 - Clockwork Airship', () => {
+  const count = (type: string): number => STAGE_4.entities.filter((e) => e.type === type).length;
+
+  it('is a boss arena with three stamps to match the 12 total', () => {
+    expect(STAGE_4.boss).toBe(true);
+    expect(count('conductor')).toBe(1);
+    expect(count('stamp')).toBe(3);
+    expect(count('steamVent')).toBeGreaterThanOrEqual(3);
   });
 });

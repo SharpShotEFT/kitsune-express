@@ -12,6 +12,7 @@ import { solidAtRect, rectsOverlap, type Rect, type TileMap } from '../engine/co
 import {
   CONSTANTS,
   createPlayerState,
+  dashActive,
   stepPlayer,
   type InputState,
   type PlayerState,
@@ -247,7 +248,13 @@ export class PlayScene implements Scene, EntityHost {
 
   /** The letterboxed world viewport in UI (CSS) pixels. */
   private viewport(game: Game): HudViewport {
-    return { x: game.offsetX, y: game.offsetY, w: VIEW_W * game.scale, h: VIEW_H * game.scale };
+    return {
+      x: game.offsetX,
+      y: game.offsetY,
+      w: VIEW_W * game.scale,
+      h: VIEW_H * game.scale,
+      scale: game.scale,
+    };
   }
 
   private handleHudPointer(game: Game): void {
@@ -289,8 +296,10 @@ export class PlayScene implements Scene, EntityHost {
     }
     if (this.updateBossBanter(dt, game)) return;
 
-    this.solids = playerSolids(this.entities, this.p.dashing);
     const input = this.readInput(game);
+    // Cracked walls stop being solid on the very frame a dash starts, so the
+    // dash this step will take is evaluated before the solids are built.
+    this.solids = playerSolids(this.entities, dashActive(this.p, input));
     const wasGround = this.p.onGround;
     const wasDashing = this.p.dashing;
     stepPlayer(this.p, input, { map: this.map, solids: this.solids }, dt);

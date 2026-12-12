@@ -122,4 +122,15 @@ describe('progression', () => {
     const save = { ...defaultSave(), unlockAll: true };
     expect(isStageUnlocked(save, 4)).toBe(true);
   });
+
+  it('totals letters across stages instead of keeping the best single stage', () => {
+    let save = defaultSave();
+    save = recordStageClear(save, 1, 1000, [false, false, false], 4);
+    save = recordStageClear(save, 2, 1000, [false, false, false], 3);
+    expect(save.letters).toBe(7);
+
+    // Replaying stage 1 with a better haul replaces its share, not adds it.
+    save = recordStageClear(save, 1, 900, [false, false, false], 5);
+    expect(save.letters).toBe(8);
+  });
 });

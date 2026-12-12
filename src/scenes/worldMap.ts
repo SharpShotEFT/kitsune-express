@@ -51,7 +51,9 @@ export class WorldMapScene implements Scene {
     if (this.toastTimer > 0) this.toastTimer = Math.max(0, this.toastTimer - dt);
     const input = game.input;
 
-    if (input.justPressed('pause')) {
+    // Escape maps to both 'pause' and 'back': only P (pause alone) toggles the
+    // testing shortcut, so Escape just leaves for the title as the hint says.
+    if (input.justPressed('pause') && !input.justPressed('back')) {
       game.save.unlockAll = !game.save.unlockAll;
       game.persist();
       this.toast = game.save.unlockAll ? 'All stages unlocked' : 'Stages locked again';
