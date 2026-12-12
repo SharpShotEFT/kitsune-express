@@ -12,10 +12,11 @@ framework and no audio files: every sound is synthesized at runtime.
 
 ```bash
 npm install
-npm run dev        # local dev server
-npm test           # vitest: physics, collision, rules, save
-npm run build      # typecheck + production build into dist/
-npm run preview    # serve the built game
+npm run dev          # local dev server
+npm run build        # typecheck + production build into dist/
+npm run preview      # serve the built game
+npm test             # vitest: physics, collision, rules, entities, boss, levels, save
+npm run screenshots  # headless capture + smoke play-test (see below)
 ```
 
 ## Controls
@@ -33,19 +34,46 @@ Touch devices get an on-screen d-pad, Jump, Dash and Pause. Force it with
 
 ## Stages
 
-1. Timber Roofs - sunlit rooftops, chimney wall-jumps, lantern bounces.
-2. Windmill Aqueduct - placeholder route, filled in by later work.
-3. Storm Belltower - placeholder route, filled in by later work.
-4. Clockwork Airship - boss arena placeholder.
+1. Timber Roofs - sunlit rooftops, chimney wall-jumps, lantern bounces,
+   crumbling shingles and brass beetles.
+2. Windmill Aqueduct - stone arches, steam cable cars, wind updrafts and
+   hovering mail-drones.
+3. Storm Belltower - a twilight vertical climb with rotating gear platforms,
+   crumbling ledges and timed lantern chains.
+4. Clockwork Airship - the arena fight against The Clockwork Conductor, whose
+   three phases escalate from steam vents to drone drops to stompable coal
+   bombs. Beat him to reach the Victory card.
 
-Clearing a stage unlocks the next. The pause menu has an "Unlock All Stages"
-toggle for testing, and stamps/best times/letters persist in localStorage.
+Each stage hides three Golden Stamps behind cracked walls and scatters glowing
+mail letters. Clearing a stage unlocks the next. The pause menu has an "Unlock
+All Stages" toggle for testing, and stamps, best times, letters and the sound
+setting persist in `localStorage` under `kitsune-express-save-v1`.
 
 ## Debug hooks
 
-`?scene=title|map|stage1|stage3|boss` jumps straight into a scene, and
-`window.__kitsune.ready` turns true once assets are loaded and the first scene
-is running.
+`?scene=title|map|stage1|stage2|stage3|stage4|boss` jumps straight into a
+scene (`boss` is stage 4), `?seed=1` is accepted for deterministic runs (the
+hand-authored stages do not vary with it yet), and `?touch=1` forces the touch
+controls. `window.__kitsune.ready` turns true once assets are loaded
+and the first scene is running.
+
+## Screenshots
+
+`npm run screenshots` runs `scripts/screenshot.mjs`:
+
+- serves `dist/` with `vite preview` (it builds first when `dist/` is missing;
+  pass `-- --build` to force a rebuild),
+- opens each debug scene in headless Chrome at 1280x720,
+- holds movement, jump and dash keys for a moment to exercise the game loop,
+- writes `screenshots/01-title.png`, `02-world-map.png`,
+  `03-stage1-gameplay.png`, `04-stage3-belltower.png` and
+  `05-boss-fight.png`,
+- fails on any console error, uncaught exception, broken image, blank canvas
+  or a stage that does not react to input.
+
+It also play-tests stage 2, stage 4 and the touch overlay without capturing
+them. Chrome is found through `$CHROME_PATH`, a system Chrome/Chromium, or the
+browser Playwright already downloaded.
 
 ## Assets
 
@@ -60,6 +88,8 @@ src/engine/   input, audio, assets, camera, particles, collision, save, math
 src/game/     physics, rules, player rendering, boss state, entities/
 src/levels/   level types, stage maps, registry
 src/scenes/   title, worldMap, stageIntro, play, pause, stageClear, victory
-src/ui/       theme tokens, widgets, HUD, touch controls
+src/ui/       theme tokens, widgets, HUD, boss HUD, touch controls
 tests/        vitest suites
+scripts/      screenshot.mjs (headless capture + play-test)
+screenshots/  committed captures of the five key views
 ```

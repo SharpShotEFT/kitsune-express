@@ -119,14 +119,13 @@ export class Game {
     const { TitleScene } = await import('./scenes/title');
     const { WorldMapScene } = await import('./scenes/worldMap');
     const { PlayScene } = await import('./scenes/play');
+    const stage = /^stage([1-4])$/.exec(name);
     if (name === 'title') {
       this.replace(new TitleScene());
     } else if (name === 'map') {
       this.replace(new WorldMapScene());
-    } else if (name === 'stage1') {
-      this.replace(new PlayScene(1));
-    } else if (name === 'stage3') {
-      this.replace(new PlayScene(3));
+    } else if (stage) {
+      this.replace(new PlayScene(Number(stage[1])));
     } else if (name === 'boss') {
       this.replace(new PlayScene(4));
     } else {
