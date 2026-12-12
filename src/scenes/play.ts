@@ -43,7 +43,7 @@ import {
   stepBossBanter,
   type BossBanter,
 } from '../ui/bossHud';
-import { drawHud, hudIconRects } from '../ui/hud';
+import { drawHud, hudIconRects, type HudViewport } from '../ui/hud';
 import { drawTouchControls, touchButtonAt, touchLayout } from '../ui/touchControls';
 import { COLORS, uiFont } from '../ui/theme';
 import type { Action } from '../engine/input';
@@ -73,11 +73,25 @@ const SIZES: Record<EntityType, EntitySize> = {
   conductor: { w: 34, h: 34 },
 };
 
-function createEntity(spawn: EntitySpawn, index: number): Entity | undefined {
+/**
+ * The solid rects the player collides with. Cracked walls step aside while a
+ * dash is active so the dash can reach them; they break on overlap and are
+ * solid again on the next step.
+ */
+export function playerSolids(entities: readonly Entity[], dashing: boolean): Rect[] {
+  return entities
+    .filter((e) => e.solid && !e.dead && !(dashing && e instanceof CrackedWall))
+    .map((e) => e.rect);
+}
+
+export function createEntity(spawn: EntitySpawn, index: number): Entity | undefined {
   const size = SIZES[spawn.type];
-  const x = spawn.tx * 16 + Math.round((16 - size.w) / 2);
-  const y = (spawn.ty + 1) * 16 - size.h;
   const props = spawn.props ?? {};
+  // Updrafts are as tall as their level data says, so they must be measured
+  // with props.height: using the default 64 sank tall ones under the map.
+  const height = typeof props.height === 'number' ? props.height : size.h;
+  const x = spawn.tx * 16 + Math.round((16 - size.w) / 2);
+  const y = (spawn.ty + 1) * 16 - height;
   switch (spawn.type) {
     case 'beetle':
       return new Beetle(x, y);
@@ -216,19 +230,30 @@ export class PlayScene implements Scene, EntityHost {
     this.touchPressed.clear();
     if (!game.input.touchMode) return;
     const layout = touchLayout(game.width, game.height);
-    const pointer = game.input.pointer;
-    const hit = pointer.down ? touchButtonAt(layout, pointer.x, pointer.y) : undefined;
+    // Every held pointer counts, so left/right can stay down while a second
+    // finger presses Jump or Dash.
+    const held = new Set<Action>();
+    for (const pointer of game.input.pointers()) {
+      if (!pointer.down) continue;
+      const hit = touchButtonAt(layout, pointer.x, pointer.y);
+      if (hit) held.add(hit.action);
+    }
     for (const button of layout) {
-      const on = hit?.action === button.action;
+      const on = held.has(button.action);
       if (on) this.touchPressed.add(button.action);
       game.input.setTouch(button.action, on);
     }
   }
 
+  /** The letterboxed world viewport in UI (CSS) pixels. */
+  private viewport(game: Game): HudViewport {
+    return { x: game.offsetX, y: game.offsetY, w: VIEW_W * game.scale, h: VIEW_H * game.scale };
+  }
+
   private handleHudPointer(game: Game): void {
     const pointer = game.input.pointer;
     if (!pointer.pressed) return;
-    const icons = hudIconRects(game.width);
+    const icons = hudIconRects(this.viewport(game));
     const inside = (r: Rect): boolean =>
       pointer.x >= r.x && pointer.x <= r.x + r.w && pointer.y >= r.y && pointer.y <= r.y + r.h;
     if (inside(icons.sound)) {
@@ -264,7 +289,7 @@ export class PlayScene implements Scene, EntityHost {
     }
     if (this.updateBossBanter(dt, game)) return;
 
-    this.solids = this.entities.filter((e) => e.solid && !e.dead).map((e) => e.rect);
+    this.solids = playerSolids(this.entities, this.p.dashing);
     const input = this.readInput(game);
     const wasGround = this.p.onGround;
     const wasDashing = this.p.dashing;
@@ -703,6 +728,7 @@ export class PlayScene implements Scene, EntityHost {
   }
 
   renderUI(g: CanvasRenderingContext2D, game: Game): void {
+    const view = this.viewport(game);
     drawHud(
       g,
       {
@@ -715,10 +741,10 @@ export class PlayScene implements Scene, EntityHost {
         muted: game.save.muted,
         portrait: game.assets.get('kitsune-portrait.jpg'),
       },
-      game.width,
+      view,
     );
     if (this.level.boss && this.boss && this.boss.state.phase !== 'intro') {
-      drawBossBar(g, this.boss.state, game.assets.get('conductor-portrait.jpg'), game.width);
+      drawBossBar(g, this.boss.state, game.assets.get('conductor-portrait.jpg'), view);
     }
     if (this.banter) {
       drawBossBanter(g, this.banter, (name) => game.assets.get(name), game.width, game.height);

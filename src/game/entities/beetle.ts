@@ -1,7 +1,7 @@
 /** Brass clockwork beetle: patrols a ledge, turns at walls and drops. */
 
 import { COLORS } from '../../ui/theme';
-import { hurtPlayer, resolveEnemyContact, stompBounce } from '../rules';
+import { resolveEnemyContact, stompBounce } from '../rules';
 import { circle, Entity, gear, shape, type EntityHost } from './base';
 
 export class Beetle extends Entity {
@@ -40,7 +40,7 @@ export class Beetle extends Entity {
       host.shake(2, 0.12);
       host.hitStop(0.06);
     } else if (contact === 'hurt') {
-      hurtPlayer(host.player, this.x + this.w / 2);
+      host.hurtPlayer(this.x + this.w / 2);
     }
   }
 

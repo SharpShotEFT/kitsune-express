@@ -5,7 +5,7 @@
 
 import { COLORS } from '../../ui/theme';
 import { CONSTANTS, type PlayerState } from '../physics';
-import { droneBounce, hurtPlayer, resolveEnemyContact } from '../rules';
+import { droneBounce, resolveEnemyContact } from '../rules';
 import { circle, Entity, shape, type EntityHost } from './base';
 
 /**
@@ -61,7 +61,7 @@ export class Drone extends Entity {
       host.spawnParticles('spark', this.x + this.w / 2, this.y, 6);
       host.hitStop(0.06);
     } else if (contact === 'hurt') {
-      hurtPlayer(p, this.x + this.w / 2);
+      host.hurtPlayer(this.x + this.w / 2);
     }
   }
 

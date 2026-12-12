@@ -251,19 +251,22 @@ export function stepPlayer(
     }
   }
 
-  p.onGround =
-    result.onGround || (p.vy >= 0 && groundedAt(p, world.map, solids));
-  if (p.onGround) {
-    if (p.vy > 0) p.vy = 0;
-    // One dash charge comes back the moment the player touches ground again.
-    if (!wasGround && !p.dashing) p.dashCharges = 1;
-  }
-
+  // End a dash that ran into a wall or the floor before the ground refresh
+  // below, so a dash into the ground still gets its charge back.
   if (p.dashing && (result.hitX || result.hitY)) {
     p.dashing = false;
     p.dashTimer = 0;
     if (result.hitX) p.vx = 0;
     if (result.hitY) p.vy = 0;
+  }
+
+  p.onGround =
+    result.onGround || (p.vy >= 0 && groundedAt(p, world.map, solids));
+  if (p.onGround) {
+    if (p.vy > 0) p.vy = 0;
+    // One dash charge comes back while touching ground: on landing, and after
+    // a ground dash ends (the old wasGround check never refreshed those).
+    if (!p.dashing) p.dashCharges = 1;
   }
 
   p.hp = clamp(p.hp, 0, CONSTANTS.maxHp);

@@ -11,14 +11,16 @@ export class CrackedWall extends Entity {
   }
 
   update(_dt: number, host: EntityHost): void {
-    if (host.player.dashing && rectsOverlap(host.player, this.rect)) {
-      this.dead = true;
-      host.revealHiddenAt(this.x + this.w / 2, this.y + this.h / 2);
-      host.spawnParticles('dust', this.x + this.w / 2, this.y + this.h / 2, 14);
-      host.spawnParticles('spark', this.x + this.w / 2, this.y + this.h / 2, 6);
-      host.shake(3, 0.2);
-      host.playSfx('stomp');
-    }
+    // The play scene leaves cracked walls out of the player's solids while a
+    // dash is active, so an overlap here can only come from that dash. The
+    // dash flag itself is already cleared by the collision that stopped it.
+    if (!rectsOverlap(host.player, this.rect)) return;
+    this.dead = true;
+    host.revealHiddenAt(this.x + this.w / 2, this.y + this.h / 2);
+    host.spawnParticles('dust', this.x + this.w / 2, this.y + this.h / 2, 14);
+    host.spawnParticles('spark', this.x + this.w / 2, this.y + this.h / 2, 6);
+    host.shake(3, 0.2);
+    host.playSfx('stomp');
   }
 
   draw(g: CanvasRenderingContext2D): void {

@@ -6,7 +6,6 @@
 
 import { rectsOverlap, type Rect } from '../../engine/collision';
 import { COLORS } from '../../ui/theme';
-import { hurtPlayer } from '../rules';
 import { Entity, shape, type EntityHost } from './base';
 
 const WARN_TIME = 0.4;
@@ -54,7 +53,7 @@ export class SteamVent extends Entity {
     if (this.plume > 0) {
       this.plume -= dt;
       if (rectsOverlap(host.player, this.plumeRect)) {
-        hurtPlayer(host.player, this.x + this.w / 2);
+        host.hurtPlayer(this.x + this.w / 2);
       }
     }
   }

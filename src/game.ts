@@ -159,10 +159,12 @@ export class Game {
     let steps = 0;
     while (this.accumulator >= STEP && steps < 10) {
       this.current?.update(STEP, this);
+      // Edge-triggered input belongs to one fixed step: clearing it once per
+      // rendered frame let justPressed() fire on every step of a 120 Hz frame.
+      this.input.endFrame();
       this.accumulator -= STEP;
       steps++;
     }
-    if (steps > 0) this.input.endFrame();
     this.render();
     this.rafId = requestAnimationFrame(this.loop);
   };

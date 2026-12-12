@@ -7,7 +7,7 @@
 
 import { rectsOverlap } from '../../engine/collision';
 import { COLORS } from '../../ui/theme';
-import { hurtPlayer, stompBounce } from '../rules';
+import { stompBounce } from '../rules';
 import { Entity, type EntityHost } from './base';
 
 const GRAVITY = 700;
@@ -69,7 +69,7 @@ export class CoalBomb extends Entity {
         host.playSfx('stomp');
         host.spawnParticles('spark', this.x + this.w / 2, this.y, 5);
       } else {
-        hurtPlayer(player, this.x + this.w / 2);
+        host.hurtPlayer(this.x + this.w / 2);
       }
     }
 

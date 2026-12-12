@@ -7,6 +7,7 @@
 import type { BossState } from '../game/boss';
 import { bossPhaseHp, bossPhaseLabel, BOSS_HP_PER_PHASE } from '../game/boss';
 import type { DialogLine } from '../levels/types';
+import type { HudViewport } from './hud';
 import { COLORS, displayFont, uiFont } from './theme';
 import { drawPanel, roundRect, wrapText } from './widgets';
 
@@ -14,11 +15,12 @@ export function drawBossBar(
   g: CanvasRenderingContext2D,
   state: BossState,
   portrait: HTMLImageElement | undefined,
-  width: number,
+  view: HudViewport,
 ): void {
-  const barW = Math.min(400, Math.round(width * 0.42));
-  const x = Math.round((width - barW) / 2);
-  const y = 24;
+  const barW = Math.min(400, Math.round(view.w * 0.42));
+  const x = Math.round(view.x + (view.w - barW) / 2);
+  const y = Math.round(view.y + 26);
+  const centerX = view.x + view.w / 2;
   const phaseIndex = state.phase === 'phase2' ? 1 : state.phase === 'phase3' ? 2 : 0;
 
   // Name plate.
@@ -26,9 +28,9 @@ export function drawBossBar(
   g.textAlign = 'center';
   g.lineWidth = 3;
   g.strokeStyle = COLORS.ink;
-  g.strokeText('THE CLOCKWORK CONDUCTOR', width / 2, y - 8);
+  g.strokeText('THE CLOCKWORK CONDUCTOR', centerX, y - 8);
   g.fillStyle = COLORS.parchment;
-  g.fillText('THE CLOCKWORK CONDUCTOR', width / 2, y - 8);
+  g.fillText('THE CLOCKWORK CONDUCTOR', centerX, y - 8);
 
   // Portrait medallion rides the left end of the bar.
   medallion(g, portrait, x - 22, y + 11, 17);
@@ -73,9 +75,9 @@ export function drawBossBar(
   g.font = uiFont(10, 'bold');
   g.lineWidth = 3;
   g.strokeStyle = COLORS.ink;
-  g.strokeText(label.toUpperCase(), width / 2, y + 27);
+  g.strokeText(label.toUpperCase(), centerX, y + 27);
   g.fillStyle = COLORS.gold;
-  g.fillText(label.toUpperCase(), width / 2, y + 27);
+  g.fillText(label.toUpperCase(), centerX, y + 27);
   g.textAlign = 'left';
 }
 

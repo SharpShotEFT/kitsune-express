@@ -117,6 +117,28 @@ describe('scarf dash', () => {
     expect(p.dashDirY).toBeLessThan(0);
   });
 
+  it('keeps the charge after dashing along the ground', () => {
+    const p = landed();
+    stepPlayer(p, input({ right: true, dash: true, dashPressed: true }), flat, DT);
+    expect(p.dashing).toBe(true);
+    expect(p.dashCharges).toBe(0);
+    let guard = 0;
+    while (p.dashing && guard++ < 60) stepPlayer(p, input({ right: true }), flat, DT);
+    expect(p.onGround).toBe(true);
+    expect(p.dashCharges).toBe(1);
+  });
+
+  it('refreshes the charge after dashing into the ground', () => {
+    const p = createPlayerState(32, REST_Y - 20);
+    p.vy = 100;
+    stepPlayer(p, input({ down: true, dash: true, dashPressed: true }), flat, DT);
+    expect(p.dashing).toBe(true);
+    let guard = 0;
+    while ((!p.onGround || p.dashing) && guard++ < 120) stepPlayer(p, input(), flat, DT);
+    expect(p.onGround).toBe(true);
+    expect(p.dashCharges).toBe(1);
+  });
+
   it('refreshes on landing', () => {
     const p = createPlayerState(32, REST_Y - 40);
     p.dashCharges = 0;

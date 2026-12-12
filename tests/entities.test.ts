@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { CONSTANTS, createPlayerState } from '../src/game/physics';
+import { Beetle } from '../src/game/entities/beetle';
 import { CableCar } from '../src/game/entities/cableCar';
+import { CrackedWall } from '../src/game/entities/crackedWall';
+import { Updraft } from '../src/game/entities/updraft';
 import { Drone, droneChain, resetDroneChain } from '../src/game/entities/drone';
 import { GearPlatform } from '../src/game/entities/gearPlatform';
 import { Lantern } from '../src/game/entities/lantern';
 import type { EntityHost } from '../src/game/entities/base';
+import { createEntity, playerSolids } from '../src/scenes/play';
 
 /** A host with no world and no side effects, enough to drive one entity. */
 function makeHost(player: ReturnType<typeof createPlayerState>): EntityHost {
@@ -62,6 +66,57 @@ describe('mail-drone chain bounce', () => {
     p.onGround = true;
     new Drone(400, 400).update(1 / 120, host);
     expect(droneChain(p)).toBe(0);
+  });
+});
+
+describe('cracked wall', () => {
+  it('shatters when a dash carries the player into it', () => {
+    const p = createPlayerState(100, 100);
+    p.dashing = true;
+    const host = makeHost(p);
+    let revealed = 0;
+    host.revealHiddenAt = () => {
+      revealed++;
+    };
+    const wall = new CrackedWall(104, 100, 16, 32);
+
+    wall.update(1 / 120, host);
+
+    expect(wall.dead).toBe(true);
+    expect(revealed).toBe(1);
+  });
+
+  it('stays whole when the player is not inside it', () => {
+    const wall = new CrackedWall(200, 100, 16, 32);
+
+    wall.update(1 / 120, makeHost(createPlayerState(100, 100)));
+
+    expect(wall.dead).toBe(false);
+  });
+
+  it('leaves the player solids only while a dash is active', () => {
+    const wall = new CrackedWall(100, 100, 16, 32);
+    const beetle = new Beetle(0, 0);
+
+    expect(playerSolids([wall, beetle], false)).toHaveLength(1);
+    expect(playerSolids([wall, beetle], true)).toHaveLength(0);
+  });
+});
+
+describe('entity spawn geometry', () => {
+  it('anchors a tall updraft to the bottom of its tile', () => {
+    const updraft = createEntity({ type: 'updraft', tx: 9, ty: 16, props: { height: 192 } }, 0);
+
+    expect(updraft).toBeInstanceOf(Updraft);
+    expect(updraft?.y).toBe(80);
+    expect((updraft?.y ?? 0) + (updraft?.h ?? 0)).toBe((16 + 1) * 16);
+  });
+
+  it('keeps the default updraft height without props', () => {
+    const updraft = createEntity({ type: 'updraft', tx: 0, ty: 4 }, 0);
+
+    expect(updraft?.h).toBe(64);
+    expect(updraft?.y).toBe((4 + 1) * 16 - 64);
   });
 });
 

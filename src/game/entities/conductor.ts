@@ -17,7 +17,6 @@ import {
   type BossPhase,
   type BossState,
 } from '../boss';
-import { hurtPlayer } from '../rules';
 import { circle, Entity, gear, shape, type EntityHost } from './base';
 
 /** The boss's opening exchange, shown in the arena before the fight starts. */
@@ -120,7 +119,7 @@ export class Conductor extends Entity {
     this.events.push(...events);
 
     if (!this.defeated && rectsOverlap(host.player, this.rect)) {
-      hurtPlayer(host.player, this.x + this.w / 2);
+      host.hurtPlayer(this.x + this.w / 2);
     }
   }
 

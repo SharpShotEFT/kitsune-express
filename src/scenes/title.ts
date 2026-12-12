@@ -41,7 +41,9 @@ export class TitleScene implements Scene {
     this.layout(game);
     const input = game.input;
     if (this.showControls) {
-      if (input.justPressed('back') || input.justPressed('confirm')) {
+      // The overlay draws a Close button, so a pointer press must dismiss it
+      // too instead of only the keyboard.
+      if (input.justPressed('back') || input.justPressed('confirm') || input.pointer.pressed) {
         this.showControls = false;
         game.audio.playSfx('select');
       }
@@ -112,9 +114,20 @@ export class TitleScene implements Scene {
 
     for (const button of this.buttons) button.draw(g);
 
+    // The hint sits over the key art, which is dark in places: a parchment
+    // pill keeps it readable on every part of the illustration.
     g.font = uiFont(10);
-    g.fillStyle = 'rgba(43,29,46,0.75)';
-    g.fillText('Arrows / WASD move  ·  Space jump  ·  Shift dash', x, game.height - 18);
+    const hint = 'Arrows / WASD move  ·  Space jump  ·  Shift dash';
+    const hintY = game.height - 18;
+    const hintW = g.measureText(hint).width;
+    roundRect(g, x - 7, hintY - 12, hintW + 14, 19, 9);
+    g.fillStyle = 'rgba(246,234,210,0.88)';
+    g.fill();
+    g.lineWidth = 1;
+    g.strokeStyle = 'rgba(43,29,46,0.55)';
+    g.stroke();
+    g.fillStyle = COLORS.ink;
+    g.fillText(hint, x, hintY);
 
     if (this.showControls) this.drawControls(g, game);
   }

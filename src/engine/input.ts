@@ -44,7 +44,15 @@ export class Input {
   private released = new Set<Action>();
   private touchDown = new Set<Action>();
   readonly touchMode: boolean;
-  readonly pointer: PointerState = { x: 0, y: 0, down: false, pressed: false, released: false };
+  /** One state per active pointer: touch players hold several at once. */
+  private pointerMap = new Map<number, PointerState>();
+  private readonly idlePointer: PointerState = {
+    x: 0,
+    y: 0,
+    down: false,
+    pressed: false,
+    released: false,
+  };
   private keyHandler: (e: KeyboardEvent) => void;
   private keyUpHandler: (e: KeyboardEvent) => void;
   private pointerHandlers: Array<[string, (e: PointerEvent) => void]> = [];
@@ -82,31 +90,67 @@ export class Input {
     window.addEventListener('keydown', this.keyHandler);
     window.addEventListener('keyup', this.keyUpHandler);
 
-    const toLocal = (e: PointerEvent) => {
+    const toLocal = (e: PointerEvent): { x: number; y: number } => {
       const rect = this.target.getBoundingClientRect();
-      this.pointer.x = ((e.clientX - rect.left) / rect.width) * this.target.clientWidth;
-      this.pointer.y = ((e.clientY - rect.top) / rect.height) * this.target.clientHeight;
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * this.target.clientWidth,
+        y: ((e.clientY - rect.top) / rect.height) * this.target.clientHeight,
+      };
     };
     const add = (name: string, fn: (e: PointerEvent) => void) => {
       this.target.addEventListener(name, fn as EventListener);
       this.pointerHandlers.push([name, fn]);
     };
     add('pointerdown', (e) => {
-      toLocal(e);
-      this.pointer.down = true;
-      this.pointer.pressed = true;
+      const pos = toLocal(e);
+      const state = this.pointerMap.get(e.pointerId) ?? {
+        x: pos.x,
+        y: pos.y,
+        down: false,
+        pressed: false,
+        released: false,
+      };
+      state.x = pos.x;
+      state.y = pos.y;
+      state.down = true;
+      state.pressed = true;
+      this.pointerMap.set(e.pointerId, state);
       this.target.setPointerCapture?.(e.pointerId);
     });
-    add('pointermove', (e) => toLocal(e));
+    add('pointermove', (e) => {
+      const state = this.pointerMap.get(e.pointerId);
+      if (!state) return;
+      const pos = toLocal(e);
+      state.x = pos.x;
+      state.y = pos.y;
+    });
     add('pointerup', (e) => {
-      toLocal(e);
-      this.pointer.down = false;
-      this.pointer.released = true;
+      const state = this.pointerMap.get(e.pointerId);
+      if (!state) return;
+      const pos = toLocal(e);
+      state.x = pos.x;
+      state.y = pos.y;
+      state.down = false;
+      state.released = true;
     });
-    add('pointercancel', () => {
-      this.pointer.down = false;
-      this.pointer.released = true;
+    add('pointercancel', (e) => {
+      const state = this.pointerMap.get(e.pointerId);
+      if (!state) return;
+      state.down = false;
+      state.released = true;
     });
+  }
+
+  /** The newest pointer, for the single-pointer menus. */
+  get pointer(): PointerState {
+    let newest: PointerState | undefined;
+    for (const state of this.pointerMap.values()) newest = state;
+    return newest ?? this.idlePointer;
+  }
+
+  /** Every pointer seen this frame, so touch can hold several buttons. */
+  pointers(): PointerState[] {
+    return [...this.pointerMap.values()];
   }
 
   isDown(action: Action): boolean {
@@ -135,12 +179,15 @@ export class Input {
     for (const action of [...this.touchDown]) this.setTouch(action, false);
   }
 
-  /** Clear one-frame edges. Called once per rendered frame. */
+  /** Clear one-frame edges. Called once per fixed step. */
   endFrame(): void {
     this.pressed.clear();
     this.released.clear();
-    this.pointer.pressed = false;
-    this.pointer.released = false;
+    for (const [id, state] of this.pointerMap) {
+      state.pressed = false;
+      state.released = false;
+      if (!state.down) this.pointerMap.delete(id);
+    }
   }
 
   dispose(): void {
