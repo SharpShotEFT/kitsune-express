@@ -1,16 +1,19 @@
 /**
- * Stage 4 - Clockwork Airship (boss arena placeholder). The Conductor fight
- * itself is owned by boss.ts and the boss scene; this map is the arena floor
- * registered for later parts and the ?scene=boss debug hook.
+ * Stage 4 - Clockwork Airship. A single-screen arena on the airship deck: the
+ * Conductor hovers over his furnace in the middle, steam vents line the deck
+ * and two side ledges give the fox somewhere to stand above the sweep.
+ *
+ * The fight itself is owned by boss.ts and driven by the play scene; this map
+ * only places the arena, the vents and the Conductor.
  */
 
 import { COLORS } from '../ui/theme';
 import type { LevelDef } from './types';
 
-const W = 32;
-const H = 14;
+const W = 30;
+const H = 17;
 const SKY = '.'.repeat(W);
-const GROUND = '#'.repeat(W);
+const DECK = '#'.repeat(W);
 
 export const STAGE_4: LevelDef = {
   id: 4,
@@ -21,24 +24,28 @@ export const STAGE_4: LevelDef = {
   tileSize: 16,
   width: W,
   height: H,
-  rows: [...Array(10).fill(SKY), '................................', ...Array(3).fill(GROUND)],
-  playerStart: { tx: 3, ty: 10 },
+  rows: [
+    ...Array(11).fill(SKY),
+    '..====..................====..',
+    SKY,
+    ...Array(4).fill(DECK),
+  ],
+  playerStart: { tx: 8, ty: 12 },
   checkpoints: [],
   entities: [
-    { type: 'conductor', tx: 24, ty: 10 },
-    { type: 'steamVent', tx: 12, ty: 10 },
-    { type: 'steamVent', tx: 19, ty: 10 },
+    { type: 'conductor', tx: 15, ty: 8 },
+    ...[6, 10, 14, 19, 23].map((tx) => ({ type: 'steamVent' as const, tx, ty: 12 })),
   ],
   intro: [
     {
-      speaker: 'conductor',
-      portrait: 'conductor-portrait.jpg',
-      text: 'Tickets, please. The express does not stop for foxes.',
+      speaker: 'postmaster',
+      portrait: 'postmaster-portrait.jpg',
+      text: 'The mail-airship has gone rogue. The Conductor is aboard, so mind the steam and give him back his own coal.',
     },
   ],
   theme: {
     roof: COLORS.brassDark,
-    timber: COLORS.brass,
+    timber: COLORS.timber,
     stone: COLORS.stone,
     accent: COLORS.gold,
     sky: COLORS.twilightViolet,

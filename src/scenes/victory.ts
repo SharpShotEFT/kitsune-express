@@ -1,12 +1,18 @@
 /**
- * Victory screen (minimal for the foundation part): full-bleed victory card
- * with the run's totals and Play Again / World Map choices.
+ * Victory screen: the full-bleed victory card with the run's totals and the
+ * Play Again / World Map choices, shown once the Conductor is wound down.
  */
 
 import type { Game, Scene } from '../game';
-import { totalStamps } from '../engine/save';
+import { totalStamps, type SaveData } from '../engine/save';
+import { formatTime } from '../engine/math';
 import { COLORS, displayFont, uiFont } from '../ui/theme';
 import { Button } from '../ui/widgets';
+
+/** The sum of each stage's best time, the closest thing to a run total. */
+function totalBestTime(save: SaveData): number {
+  return Object.values(save.bestTimes).reduce((sum, ms) => sum + ms, 0);
+}
 
 export class VictoryScene implements Scene {
   readonly name = 'victory';
@@ -22,11 +28,14 @@ export class VictoryScene implements Scene {
   private build(game: Game): void {
     const w = 180;
     const x = Math.round(game.width * 0.08);
-    const y = Math.round(game.height * 0.62);
+    const y = Math.round(game.height * 0.44);
     this.buttons = [
       new Button('Play Again', x, y, w, 32, { primary: true }),
       new Button('World Map', x, y + 42, w, 32, { primary: false }),
     ];
+    this.buttons.forEach((button, index) => {
+      button.focused = index === this.focus;
+    });
   }
 
   update(_dt: number, game: Game): void {
@@ -71,21 +80,26 @@ export class VictoryScene implements Scene {
     g.font = displayFont(Math.min(64, Math.round(game.width * 0.05)));
     g.lineWidth = 6;
     g.strokeStyle = COLORS.ink;
-    g.strokeText('Victory!', x, Math.round(game.height * 0.3));
+    g.strokeText('Victory!', x, Math.round(game.height * 0.24));
     g.fillStyle = COLORS.gold;
-    g.fillText('Victory!', x, Math.round(game.height * 0.3));
+    g.fillText('Victory!', x, Math.round(game.height * 0.24));
     g.restore();
 
-    g.font = uiFont(13);
-    g.fillStyle = COLORS.ink;
-    g.fillText(
-      `Golden Stamps ${totalStamps(game.save)}/12   ·   Letters ${game.save.letters}`,
-      x,
-      Math.round(game.height * 0.37),
-    );
+    const stamps = totalStamps(game.save);
+    const stats = `Golden Stamps ${stamps}/12   ·   Letters ${game.save.letters}   ·   Total time ${formatTime(totalBestTime(game.save))}`;
+    g.font = uiFont(13, 'bold');
+    g.lineWidth = 3;
+    g.strokeStyle = COLORS.ink;
+    g.strokeText(stats, x, Math.round(game.height * 0.3));
+    g.fillStyle = COLORS.parchment;
+    g.fillText(stats, x, Math.round(game.height * 0.3));
+
     g.font = uiFont(11);
-    g.fillStyle = COLORS.brassDark;
-    g.fillText('The sky-post is safe, and the Conductor is wound down.', x, Math.round(game.height * 0.42));
+    g.lineWidth = 3;
+    g.strokeStyle = COLORS.ink;
+    g.strokeText('The Conductor is wound down and the sky-post is safe.', x, Math.round(game.height * 0.35));
+    g.fillStyle = COLORS.gold;
+    g.fillText('The Conductor is wound down and the sky-post is safe.', x, Math.round(game.height * 0.35));
 
     for (const button of this.buttons) button.draw(g);
   }

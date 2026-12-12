@@ -8,7 +8,7 @@ import { getLevel } from '../levels';
 import { levelHeightPx, levelTileMap, levelWidthPx, type EntitySpawn, type EntityType, type LevelDef } from '../levels/types';
 import { Camera, type CameraBounds } from '../engine/camera';
 import { ParticleSystem } from '../engine/particles';
-import { solidAtRect, type Rect, type TileMap } from '../engine/collision';
+import { solidAtRect, rectsOverlap, type Rect, type TileMap } from '../engine/collision';
 import {
   CONSTANTS,
   createPlayerState,
@@ -17,6 +17,7 @@ import {
   type PlayerState,
 } from '../game/physics';
 import { dashReady, hurtPlayer, refreshDash } from '../game/rules';
+import { bossPhaseLabel, type BossEvent, type BossPhase } from '../game/boss';
 import { PlayerRenderer } from '../game/player';
 import { gear, type Entity, type EntityHost, type ParticleKind } from '../game/entities/base';
 import { Beetle } from '../game/entities/beetle';
@@ -32,12 +33,22 @@ import { GearPlatform } from '../game/entities/gearPlatform';
 import { GoalPost } from '../game/entities/goalPost';
 import { CoalBomb } from '../game/entities/coalBomb';
 import { SteamVent } from '../game/entities/steamVent';
-import { Conductor } from '../game/entities/conductor';
-import { drawBossBar, drawHud, hudIconRects } from '../ui/hud';
+import { Conductor, CONDUCTOR_BANTER } from '../game/entities/conductor';
+import {
+  banterComplete,
+  createBossBanter,
+  drawBossBanter,
+  drawBossBar,
+  drawPhaseBanner,
+  stepBossBanter,
+  type BossBanter,
+} from '../ui/bossHud';
+import { drawHud, hudIconRects } from '../ui/hud';
 import { drawTouchControls, touchButtonAt, touchLayout } from '../ui/touchControls';
 import { COLORS, uiFont } from '../ui/theme';
 import type { Action } from '../engine/input';
 import type { SfxName } from '../engine/audio';
+import { recordStageClear } from '../engine/save';
 import { drawPanel } from '../ui/widgets';
 
 interface EntitySize {
@@ -134,6 +145,10 @@ export class PlayScene implements Scene, EntityHost {
   private touchPressed = new Set<Action>();
   private solids: Rect[] = [];
   private boss?: Conductor;
+  private banter?: BossBanter;
+  private phaseBanner = 0;
+  private phaseLabel = '';
+  private bossClearTimer = -1;
 
   constructor(levelId: number) {
     const level = getLevel(levelId);
@@ -146,6 +161,7 @@ export class PlayScene implements Scene, EntityHost {
       .map((spawn, index) => createEntity(spawn, index))
       .filter((e): e is Entity => e !== undefined);
     this.boss = this.entities.find((e): e is Conductor => e instanceof Conductor);
+    if (this.boss && level.boss === true) this.banter = createBossBanter(CONDUCTOR_BANTER);
     const b = this.bounds();
     this.camera.snapTo(this.p.x - VIEW_W / 2, this.p.y - VIEW_H / 2, b);
   }
@@ -246,6 +262,7 @@ export class PlayScene implements Scene, EntityHost {
       void import('./pause').then(({ PauseScene }) => game.push(new PauseScene(this)));
       return;
     }
+    if (this.updateBossBanter(dt, game)) return;
 
     this.solids = this.entities.filter((e) => e.solid && !e.dead).map((e) => e.rect);
     const input = this.readInput(game);
@@ -266,6 +283,7 @@ export class PlayScene implements Scene, EntityHost {
       if (!entity.dead) entity.update(dt, this);
     }
     this.entities = this.entities.filter((e) => !e.dead);
+    this.updateBoss(dt, game);
 
     this.checkCheckpoints();
     if (this.p.y > levelHeightPx(this.level) + 40) this.respawn();
@@ -314,6 +332,117 @@ export class PlayScene implements Scene, EntityHost {
         new StageClearScene(this.level, timeMs, [...this.stamps], this.letters, this.level.boss === true),
       );
     });
+  }
+
+  // --- Boss -------------------------------------------------------------
+
+  /** Runs the arena banter. Returns true while the fight has not started yet. */
+  private updateBossBanter(dt: number, game: Game): boolean {
+    if (!this.banter) return false;
+    const advance =
+      game.input.justPressed('confirm') ||
+      game.input.justPressed('jump') ||
+      game.input.pointer.pressed;
+    this.banter = stepBossBanter(this.banter, dt, advance);
+    if (!banterComplete(this.banter)) return true;
+    this.banter = undefined;
+    this.boss?.begin();
+    if (this.boss) this.phaseLabel = bossPhaseLabel(this.boss.state);
+    this.phaseBanner = 2;
+    this.shake(3, 0.4);
+    return true;
+  }
+
+  private updateBoss(dt: number, game: Game): void {
+    if (this.phaseBanner > 0) this.phaseBanner = Math.max(0, this.phaseBanner - dt);
+    const boss = this.boss;
+    if (!boss || this.level.boss !== true) return;
+
+    for (const event of boss.drainEvents()) this.handleBossEvent(event, boss);
+    if (boss.state.phase === 'intro') return;
+
+    // A launched coal bomb reaching the furnace mouth is the only damage route.
+    const furnace = boss.furnaceRect;
+    for (const entity of this.entities) {
+      if (!(entity instanceof CoalBomb) || entity.dead || !entity.launched) continue;
+      if (!rectsOverlap(entity.rect, furnace)) continue;
+      entity.dead = true;
+      const before: BossPhase = boss.state.phase;
+      if (!boss.hit(1)) continue;
+      this.shake(4, 0.3);
+      this.hitStop(0.07);
+      this.playSfx('bossHit');
+      this.particles.spawn('hit', furnace.x + furnace.w / 2, furnace.y + furnace.h / 2, 14);
+      if (boss.state.phase !== before) {
+        this.phaseLabel = bossPhaseLabel(boss.state);
+        this.phaseBanner = 2.2;
+        this.shake(6, 0.5);
+      }
+    }
+    this.entities = this.entities.filter((e) => !e.dead);
+
+    if (boss.defeated && this.bossClearTimer < 0) {
+      this.bossClearTimer = 2.4;
+      this.shake(8, 0.6);
+      this.playSfx('victory');
+    }
+    if (this.bossClearTimer >= 0) {
+      this.bossClearTimer -= dt;
+      if (this.bossClearTimer <= 0) {
+        this.bossClearTimer = Number.POSITIVE_INFINITY;
+        this.finishBoss(game);
+      }
+    }
+  }
+
+  private handleBossEvent(event: BossEvent, boss: Conductor): void {
+    switch (event.kind) {
+      case 'steamVent': {
+        const vents = this.entities.filter(
+          (e): e is SteamVent => e instanceof SteamVent && !e.dead,
+        );
+        if (vents.length > 0) vents[event.slot % vents.length].trigger();
+        break;
+      }
+      case 'drone': {
+        const point = this.bossSpawnPoint(event.slot, 3, 158);
+        this.entities.push(new Drone(point.x, point.y));
+        break;
+      }
+      case 'coalBomb': {
+        const furnace = boss.furnaceRect;
+        this.entities.push(
+          new CoalBomb(
+            furnace.x + furnace.w / 2 - 7 + (event.slot - 1) * 22,
+            furnace.y + furnace.h - 14,
+            furnace.x + furnace.w / 2,
+            furnace.y + furnace.h / 2,
+          ),
+        );
+        break;
+      }
+      case 'phase':
+      case 'defeated':
+        break;
+    }
+  }
+
+  private bossSpawnPoint(slot: number, slots: number, y: number): { x: number; y: number } {
+    const margin = 56;
+    const span = Math.max(0, levelWidthPx(this.level) - margin * 2);
+    return { x: margin + (span * (slot + 0.5)) / slots, y };
+  }
+
+  private finishBoss(game: Game): void {
+    game.save = recordStageClear(
+      game.save,
+      this.level.id,
+      this.timeSec * 1000,
+      [...this.stamps],
+      this.letters,
+    );
+    game.persist();
+    void import('./victory').then(({ VictoryScene }) => game.replace(new VictoryScene()));
   }
 
   // --- EntityHost -------------------------------------------------------
@@ -588,16 +717,14 @@ export class PlayScene implements Scene, EntityHost {
       },
       game.width,
     );
-    if (this.level.boss && this.boss) {
-      drawBossBar(
-        g,
-        {
-          hp: this.boss.hp,
-          maxHp: 9,
-          portrait: game.assets.get('conductor-portrait.jpg'),
-        },
-        game.width,
-      );
+    if (this.level.boss && this.boss && this.boss.state.phase !== 'intro') {
+      drawBossBar(g, this.boss.state, game.assets.get('conductor-portrait.jpg'), game.width);
+    }
+    if (this.banter) {
+      drawBossBanter(g, this.banter, (name) => game.assets.get(name), game.width, game.height);
+    }
+    if (this.phaseBanner > 0) {
+      drawPhaseBanner(g, this.phaseLabel, this.phaseBanner, game.width);
     }
     if (game.input.touchMode) {
       drawTouchControls(g, touchLayout(game.width, game.height), this.touchPressed);
