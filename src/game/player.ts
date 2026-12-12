@@ -18,6 +18,13 @@ const SCARF_SEGMENTS = 9;
 const SCARF_LENGTH = 3.1;
 /** Segments from the knot outward; the first is hidden under the neck wrap. */
 const SCARF_WRAP_SEGMENTS = 1;
+/**
+ * Velocity drag per second: a segment keeps e^-SCARF_DRAG of its speed after
+ * one second. Applied as exp(-SCARF_DRAG * dt) so settling does not depend on
+ * the fixed step, and wind accelerations reach a terminal speed of a /
+ * SCARF_DRAG instead of being capped by a per-tick factor.
+ */
+const SCARF_DRAG = 5;
 
 export class PlayerRenderer {
   private scarf: ScarfPoint[] = [];
@@ -53,20 +60,23 @@ export class PlayerRenderer {
       this.initialized = true;
     }
 
-    // The scarf streams opposite facing; running and the flutter ripple add
-    // to that wind so it never hangs limp against the body.
-    const windX = -p.facing * 150 - p.vx * 2.6;
-    const windY = 80 - p.vy * 0.3;
+    // Wind is an acceleration in px/s^2. It streams the scarf opposite facing
+    // and opposite travel, with a gentle downward pull and a flutter ripple so
+    // it never hangs limp against the body.
+    const windX = -p.facing * 600 - p.vx * 2.4;
+    const windY = 260 - p.vy * 0.5;
+    const drag = Math.exp(-SCARF_DRAG * dt);
+    const dt2 = dt * dt;
 
     for (let i = 1; i < this.scarf.length; i++) {
       const pt = this.scarf[i];
-      const vx = (pt.x - pt.px) * 0.86;
-      const vy = (pt.y - pt.py) * 0.86;
-      const flutter = Math.sin(this.t * 9 + i * 0.8) * 110;
+      const vx = (pt.x - pt.px) * drag;
+      const vy = (pt.y - pt.py) * drag;
+      const flutter = Math.sin(this.t * 9 + i * 0.8) * 160;
       pt.px = pt.x;
       pt.py = pt.y;
-      pt.x += vx + windX * dt * dt;
-      pt.y += vy + (windY + flutter) * dt * dt;
+      pt.x += vx + windX * dt2;
+      pt.y += vy + (windY + flutter) * dt2;
     }
     this.scarf[0].x = anchor.x;
     this.scarf[0].y = anchor.y;
@@ -216,49 +226,60 @@ export class PlayerRenderer {
     g.restore();
   }
 
-  /** Multi-segment crimson tail, drawn behind the fox. */
+  /**
+   * The crimson tail, drawn behind the fox as one tapered ribbon with a
+   * swallowtail end. Outlining it once avoids the ink of each segment crossing
+   * the cloth of the next, which banded the trail when it was stroked per
+   * segment.
+   */
   private drawScarfTrail(g: CanvasRenderingContext2D): void {
-    if (this.scarf.length < 3) return;
-    g.save();
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
     const first = SCARF_WRAP_SEGMENTS;
     const last = this.scarf.length - 1;
-    for (let i = first; i < last; i++) {
-      const a = this.scarf[i];
-      const b = this.scarf[i + 1];
-      const k = 1 - (i - first) / (last - first);
-      const width = 1.2 + k * 2.6;
-      g.strokeStyle = COLORS.ink;
-      g.lineWidth = width + 1.2;
-      g.beginPath();
-      g.moveTo(a.x, a.y);
-      g.lineTo(b.x, b.y);
-      g.stroke();
-      g.strokeStyle = i >= last - 2 ? COLORS.crimsonDark : COLORS.crimson;
-      g.lineWidth = width;
-      g.beginPath();
-      g.moveTo(a.x, a.y);
-      g.lineTo(b.x, b.y);
-      g.stroke();
+    if (last - first < 2) return;
+
+    const left: { x: number; y: number }[] = [];
+    const right: { x: number; y: number }[] = [];
+    for (let i = first; i <= last; i++) {
+      const prev = this.scarf[Math.max(first, i - 1)];
+      const next = this.scarf[Math.min(last, i + 1)];
+      const dx = next.x - prev.x;
+      const dy = next.y - prev.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      // Wide at the neck, narrowing to a thin cloth end.
+      const half = lerp(1.9, 0.55, (i - first) / (last - first));
+      left.push({ x: this.scarf[i].x + nx * half, y: this.scarf[i].y + ny * half });
+      right.push({ x: this.scarf[i].x - nx * half, y: this.scarf[i].y - ny * half });
     }
-    // Forked tip so the end reads as cloth, not a dot.
+
     const tip = this.scarf[last];
     const prev = this.scarf[last - 1];
     const dx = tip.x - prev.x;
     const dy = tip.y - prev.y;
     const len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len;
-    const ny = dx / len;
-    g.fillStyle = COLORS.crimson;
+    const ux = dx / len;
+    const uy = dy / len;
+    // The middle of the end sits back from its corners: a swallowtail notch.
+    const notch = Math.min(1.5, len * 0.5);
+
+    g.save();
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(left[0].x, left[0].y);
+    for (let i = 1; i < left.length; i++) g.lineTo(left[i].x, left[i].y);
+    g.lineTo(tip.x - ux * notch, tip.y - uy * notch);
+    for (let i = right.length - 1; i >= 0; i--) g.lineTo(right[i].x, right[i].y);
+    g.closePath();
+    const base = this.scarf[first];
+    const grad = g.createLinearGradient(base.x, base.y, tip.x, tip.y);
+    grad.addColorStop(0, COLORS.crimson);
+    grad.addColorStop(1, COLORS.crimsonDark);
+    g.fillStyle = grad;
+    g.fill();
     g.strokeStyle = COLORS.ink;
     g.lineWidth = 0.8;
-    g.beginPath();
-    g.moveTo(tip.x + nx * 2, tip.y + ny * 2);
-    g.lineTo(tip.x + dx * 1.6, tip.y + dy * 1.6);
-    g.lineTo(tip.x - nx * 2, tip.y - ny * 2);
-    g.closePath();
-    g.fill();
     g.stroke();
     g.restore();
   }
