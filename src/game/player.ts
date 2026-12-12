@@ -14,8 +14,10 @@ interface ScarfPoint {
   py: number;
 }
 
-const SCARF_SEGMENTS = 8;
-const SCARF_LENGTH = 2.8;
+const SCARF_SEGMENTS = 9;
+const SCARF_LENGTH = 3.1;
+/** Segments from the knot outward; the first is hidden under the neck wrap. */
+const SCARF_WRAP_SEGMENTS = 1;
 
 export class PlayerRenderer {
   private scarf: ScarfPoint[] = [];
@@ -35,7 +37,8 @@ export class PlayerRenderer {
   }
 
   private anchor(p: PlayerState): { x: number; y: number } {
-    return { x: p.x + p.w / 2 - p.facing * 1, y: p.y + 5 };
+    // Back of the neck: the tail streams away from the direction the fox faces.
+    return { x: p.x + p.w / 2 - p.facing * 2, y: p.y + 4 };
   }
 
   private updateScarf(p: PlayerState, dt: number): void {
@@ -50,17 +53,20 @@ export class PlayerRenderer {
       this.initialized = true;
     }
 
-    const windX = -p.facing * 30 - p.vx * 2.2;
-    const windY = 130 - p.vy * 0.7;
+    // The scarf streams opposite facing; running and the flutter ripple add
+    // to that wind so it never hangs limp against the body.
+    const windX = -p.facing * 150 - p.vx * 2.6;
+    const windY = 80 - p.vy * 0.3;
 
     for (let i = 1; i < this.scarf.length; i++) {
       const pt = this.scarf[i];
       const vx = (pt.x - pt.px) * 0.86;
       const vy = (pt.y - pt.py) * 0.86;
+      const flutter = Math.sin(this.t * 9 + i * 0.8) * 110;
       pt.px = pt.x;
       pt.py = pt.y;
       pt.x += vx + windX * dt * dt;
-      pt.y += vy + windY * dt * dt;
+      pt.y += vy + (windY + flutter) * dt * dt;
     }
     this.scarf[0].x = anchor.x;
     this.scarf[0].y = anchor.y;
@@ -90,7 +96,8 @@ export class PlayerRenderer {
     // Invulnerability blink.
     if (p.invuln > 0 && Math.floor(p.invuln * 18) % 2 === 0) return;
 
-    this.drawScarf(g);
+    // The trailing scarf goes behind the fox; the neck wrap is drawn over it below.
+    this.drawScarfTrail(g);
 
     const feetX = p.x + p.w / 2;
     const feetY = p.y + p.h;
@@ -203,36 +210,100 @@ export class PlayerRenderer {
     g.arc(2.9, -14.8, 0.4, 0, Math.PI * 2);
     g.fill();
 
+    // The wrap sits at the neck, over the body and head, where the tail leaves it.
+    this.drawScarfWrap(g);
+
     g.restore();
   }
 
-  private drawScarf(g: CanvasRenderingContext2D): void {
-    if (this.scarf.length < 2) return;
+  /** Multi-segment crimson tail, drawn behind the fox. */
+  private drawScarfTrail(g: CanvasRenderingContext2D): void {
+    if (this.scarf.length < 3) return;
+    g.save();
     g.lineCap = 'round';
     g.lineJoin = 'round';
-    for (let i = 0; i < this.scarf.length - 1; i++) {
+    const first = SCARF_WRAP_SEGMENTS;
+    const last = this.scarf.length - 1;
+    for (let i = first; i < last; i++) {
       const a = this.scarf[i];
       const b = this.scarf[i + 1];
-      const k = 1 - i / (this.scarf.length - 1);
-      const width = 0.8 + k * 3.4;
+      const k = 1 - (i - first) / (last - first);
+      const width = 1.2 + k * 2.6;
       g.strokeStyle = COLORS.ink;
-      g.lineWidth = width + 1.4;
+      g.lineWidth = width + 1.2;
       g.beginPath();
       g.moveTo(a.x, a.y);
       g.lineTo(b.x, b.y);
       g.stroke();
-      g.strokeStyle = i >= this.scarf.length - 3 ? COLORS.gold : COLORS.crimson;
+      g.strokeStyle = i >= last - 2 ? COLORS.crimsonDark : COLORS.crimson;
       g.lineWidth = width;
       g.beginPath();
       g.moveTo(a.x, a.y);
       g.lineTo(b.x, b.y);
       g.stroke();
     }
-    const tip = this.scarf[this.scarf.length - 1];
-    g.fillStyle = COLORS.gold;
+    // Forked tip so the end reads as cloth, not a dot.
+    const tip = this.scarf[last];
+    const prev = this.scarf[last - 1];
+    const dx = tip.x - prev.x;
+    const dy = tip.y - prev.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    g.fillStyle = COLORS.crimson;
+    g.strokeStyle = COLORS.ink;
+    g.lineWidth = 0.8;
     g.beginPath();
-    g.arc(tip.x, tip.y, 1.2, 0, Math.PI * 2);
+    g.moveTo(tip.x + nx * 2, tip.y + ny * 2);
+    g.lineTo(tip.x + dx * 1.6, tip.y + dy * 1.6);
+    g.lineTo(tip.x - nx * 2, tip.y - ny * 2);
+    g.closePath();
     g.fill();
+    g.stroke();
+    g.restore();
+  }
+
+  /**
+   * The collar and knot, in the fox's own (flipped, squashed) space so it hugs
+   * the neck. Its centre matches the world anchor the tail hangs from.
+   */
+  private drawScarfWrap(g: CanvasRenderingContext2D): void {
+    g.save();
+    g.lineJoin = 'round';
+    g.fillStyle = COLORS.crimson;
+    g.strokeStyle = COLORS.ink;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.ellipse(-2, -10, 4.1, 2.5, -0.2, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.strokeStyle = COLORS.crimsonDark;
+    g.lineWidth = 0.9;
+    g.beginPath();
+    g.ellipse(-2, -9.6, 2.9, 1.2, -0.2, 0.25, Math.PI - 0.25);
+    g.stroke();
+    // Knot with two short ends so the wrap reads as tied, not painted on.
+    const flap = Math.sin(this.t * 8) * 0.9;
+    g.strokeStyle = COLORS.crimson;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(-3.2, -9.4);
+    g.quadraticCurveTo(-5.2, -8.2 + flap, -5.4, -6.6);
+    g.stroke();
+    g.strokeStyle = COLORS.crimsonDark;
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(-3.2, -9.4);
+    g.quadraticCurveTo(-4.6, -7.4 - flap, -4.2, -5.6);
+    g.stroke();
+    g.fillStyle = COLORS.crimsonDark;
+    g.strokeStyle = COLORS.ink;
+    g.lineWidth = 0.7;
+    g.beginPath();
+    g.arc(-3.2, -9.4, 1.6, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.restore();
   }
 
   /** Dash after-image, drawn behind the fox while dashing. */
